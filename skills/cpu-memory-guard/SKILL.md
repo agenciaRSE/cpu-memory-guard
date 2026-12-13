@@ -1,6 +1,6 @@
 ---
 name: cpu-memory-guard
-description: Keeps Claude Code from maxing out the user's CPU, GPU and memory. Use it before any heavy or repetitive local work - browser automation over several pages (agent-browser screenshots, audits, accessibility/contrast/SEO sweeps), long builds, test suites, image/video/PDF generation, crawls, batch scripts, parallel subagents or background jobs - and whenever the user says the computer is slow, freezing, the fan is loud, or that Claude is using all the CPU, GPU or RAM. Provides a machine-wide queue (scripts/queue.py) that runs one heavy job at a time at low priority, browser limits, and the rules to follow.
+description: Keeps Claude Code from maxing out the user's CPU, GPU and memory. Use it before any heavy or repetitive local work - browser automation over several pages (agent-browser screenshots, audits, accessibility/contrast/SEO sweeps), long builds, test suites, image/video/PDF generation, crawls, batch scripts, parallel subagents or background jobs - and whenever the user says the computer is slow, freezing, the fan is loud, or that Claude, the antivirus (Microsoft Defender / MsMpEng), the terminal (Warp) or a sync client (kDrive, OneDrive, Dropbox) is using all the CPU, GPU or RAM, or asks which session or app is to blame. Provides a machine-wide queue (scripts/queue.py) that runs one heavy job at a time at low priority, a Windows diagnosis (scripts/diagnose.ps1), browser limits, and the rules to follow.
 ---
 
 # CPU & Memory Guard
@@ -42,16 +42,64 @@ Check `~/.claude/settings.json` (or ask) before assuming:
 6. **If the user says the machine is slow**: stop the heavy work at once (close browser sessions, kill the process),
    say so in one line, and carry on through the queue or with fewer pages.
 
-## Quick diagnosis
+## Diagnose a slow machine
 
-Windows (PowerShell):
-```powershell
-Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Name,Id,CPU,@{n='RAM MB';e={[int]($_.WS/1MB)}}
-Get-Process chrome -ErrorAction SilentlyContinue | Where-Object Path -like '*agent-browser*'
-nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
-```
-macOS/Linux:
+The culprit is often not one heavy job but **many tiny processes**: each launch costs CPU and the antivirus checks it, so
+the antivirus tops the list while the cause is whoever keeps launching. A process list alone does not show that.
+
+1. **Measure, do not guess.** On Windows, run the read-only script (30 s, no admin needed):
+   ```bash
+   powershell -NoProfile -ExecutionPolicy Bypass -File <skill-dir>/scripts/diagnose.ps1
+   ```
+   It prints CPU now and since each process started, new processes per minute by owner (with the Claude Code session
+   name), the most repeated commands, and which sessions work inside a cloud-synced folder.
+   Do not use `Get-Process` for this: without admin rights it leaves out Microsoft Defender. The `CPU` column there is
+   seconds accumulated since the process started, not current use.
+2. **Do not add load while measuring.** No recursive `find` or `Get-ChildItem` over code or synced folders, and stop any
+   background command of your own that is still running.
+3. **Read the result with this table**, then tell the user the cause, the evidence and the fix, biggest gain first.
+
+| What you see | Likely cause | Fix to propose |
+| --- | --- | --- |
+| Antivirus high and many new processes per minute | Process churn | Cut the launches (next rows). Do not start with exclusions |
+| The terminal repeats `git diff --shortstat`, `git branch`, `git symbolic-ref` | Git chips in the prompt or agent toolbar, refreshed in every tab, idle ones and folders without git included | Hide those chips and close idle tabs. In Warp: right-click the input area while the agent runs > *Edit CLI agent toolbelt* |
+| A Claude session repeats `bash`, `python` or `cmd` | Hooks on every tool call (`PreToolUse`/`PostToolUse` with `*`) and the status line | Remove hooks whose target file no longer exists (they still start a shell each time), narrow the matchers, and make the status line one process that does not start others |
+| A sync client keeps a core busy or uses a lot of RAM | Too many synced items, or a sync that is stuck | See below |
+| A small always-on app with a high "SinceStart%" | Timers or animations that never stop | Lower the refresh rate, or pause it when hidden or idle |
+| Many Claude sessions open | Each one starts its own MCP servers and status line | Close the ones that are finished; `claude --resume` brings them back |
+
+### Code does not belong in a synced folder
+
+Suggest moving code projects out of kDrive, OneDrive, Dropbox, Google Drive or iCloud when a session works inside one, or
+when the sync client uses CPU or RAM. `node_modules`, `.next`, `target`, `.git` and caches add hundreds of thousands of
+small files; the client tracks every one, and the cost depends on the **number of items, not the gigabytes**. Use a local
+folder (`C:\dev`, `~/dev`) with git and a remote as the backup. Before moving or deleting anything:
+
+- Get the user's OK, and check that each repo is pushed and that untracked files (`.env`) are saved.
+- Check whether hooks, scheduled tasks or scripts point to the old path.
+- Cloud-only files download when they are moved. Check their size and the free disk space.
+- Let one large deletion finish syncing before the next. If the client stays in the same step for hours, read its log and
+  have the user quit it from the tray and reopen it; do not kill it.
+
+### Microsoft Defender
+
+- `ScanAvgCPULoadFactor` is for scheduled scans. Do not present it as a limit for real-time protection.
+- Never turn off real-time protection, and never exclude shells or interpreters (`powershell.exe`, `bash.exe`, `node.exe`,
+  `python.exe`): that is what malware uses.
+- If it is still high once the launches are down, the user can record what it scans, in an admin PowerShell:
+  `New-MpPerformanceRecording -RecordTo C:\defender.etl`, then
+  `Get-MpPerformanceReport -Path C:\defender.etl -TopProcesses 10 -TopFiles 10`. Any exclusion is the user's decision:
+  one narrow folder, with the loss of protection explained.
+
+### macOS and Linux
+
 ```bash
 ps -Ao pid,pcpu,pmem,comm -r | head -n 11      # macOS; on Linux: ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head
 pgrep -fl agent-browser
 ```
+GPU (NVIDIA): `nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv`
+
+### Close the loop
+
+Measure again with the same script after each fix and report before and after. If the cause was not in the table, propose
+adding it to this skill, without names, paths or data from the user's machine.

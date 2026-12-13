@@ -1,6 +1,6 @@
 {
   "name": "cpu-memory-guard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Stops Claude Code from maxing out your CPU, GPU and memory: a machine-wide queue for heavy jobs at low priority, a cap on browser sessions and rules to sample instead of sweeping.",
   "author": {
     "name": "Diego Meijide (AGENCIA RSE)",

@@ -23,6 +23,7 @@ We built this after exactly that happened on our own machine during a dark-mode 
 | `queue.py` | Machine-wide queue: one heavy job at a time across **all** Claude Code sessions, at *below normal* priority (nice 10 on macOS/Linux), inherited by child processes. Slots are OS file locks, so a crashed job frees its slot. | The skill tells Claude to use it; the hook forces it for browser loops |
 | `guard.mjs` | PreToolUse hook on Bash. Blocks opening a 3rd agent-browser session and agent-browser loops that run outside the queue, and tells Claude what to do instead. | Claude Code (deterministic) |
 | `AGENT_BROWSER_ARGS` | Headless Chrome without GPU and with *prefers-reduced-motion*, so pages stop their animations and autoplaying video. | Your `settings.json` |
+| `diagnose.ps1` | Windows, read-only, no admin: CPU per process (Microsoft Defender included), new processes per minute by app and by Claude Code session, and sessions working inside a cloud-synced folder. Finds the slowdowns caused by thousands of tiny processes. | The skill tells Claude to run it when you say the machine is slow |
 | `SKILL.md` | Rules: one heavy job at a time, sample before you sweep, one browser session reused and closed, one dev server per project, at most two heavy subagents, stop at once if you say the machine is slow. | Claude |
 
 The hook only acts on Bash commands that contain `agent-browser`. Everything else passes through untouched. If it cannot read the session list, it never blocks.
@@ -97,6 +98,12 @@ python ~/.claude/skills/cpu-memory-guard/scripts/queue.py --name "full build" --
 python ~/.claude/skills/cpu-memory-guard/scripts/queue.py --status
 ```
 
+On Windows, find out what is slowing the machine down (30 seconds, changes nothing):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\cpu-memory-guard\scripts\diagnose.ps1"
+```
+
 When the queue is busy you see `[queue] 1 slot(s) busy; "full build" is waiting for its turn...` and the command starts as soon as the other job ends.
 
 ## Settings
@@ -117,7 +124,7 @@ When the queue is busy you see `[queue] 1 slot(s) busy; "full build" is waiting 
 
 ## Privacy
 
-Nothing leaves your machine. `queue.py` writes small lock files to `%LOCALAPPDATA%\claude-queue` (Windows) or `~/.cache/claude-queue`. `guard.mjs` only reads the command Claude is about to run and, for `agent-browser` commands, runs `agent-browser session list`.
+Nothing leaves your machine. `queue.py` writes small lock files to `%LOCALAPPDATA%\claude-queue` (Windows) or `~/.cache/claude-queue`. `guard.mjs` only reads the command Claude is about to run and, for `agent-browser` commands, runs `agent-browser session list`. `diagnose.ps1` reads the process list and the session names in `~/.claude/sessions`, and only prints to the screen.
 
 ## Tests
 
@@ -130,7 +137,7 @@ node skills/cpu-memory-guard/scripts/guard.test.mjs
 
 **¿Claude Code te deja el ordenador lento? Esta skill evita que sature la CPU, la GPU y la memoria.**
 
-Las tareas pesadas esperan en una cola común a todas las sesiones de Claude Code y se ejecutan con prioridad baja. El Chrome de agent-browser funciona sin GPU y con «reducir movimiento». Un hook impide abrir más de dos sesiones de navegador a la vez y bloquea los bucles que abren muchas páginas fuera de la cola. Además, Claude revisa una página por plantilla en lugar de la web entera.
+Las tareas pesadas esperan en una cola común a todas las sesiones de Claude Code y se ejecutan con prioridad baja. El Chrome de agent-browser funciona sin GPU y con «reducir movimiento». Un hook impide abrir más de dos sesiones de navegador a la vez y bloquea los bucles que abren muchas páginas fuera de la cola. Además, Claude revisa una página por plantilla en lugar de la web entera. En Windows, `diagnose.ps1` dice qué frena el equipo: CPU por proceso (incluido Microsoft Defender), procesos nuevos por minuto, qué sesión de Claude Code los lanza y qué proyectos están dentro de una carpeta sincronizada.
 
 Instalación:
 
