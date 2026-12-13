@@ -65,7 +65,7 @@ the antivirus tops the list while the cause is whoever keeps launching. A proces
 | The terminal repeats `git diff --shortstat`, `git branch`, `git symbolic-ref` | Git chips in the prompt or agent toolbar, refreshed in every tab, idle ones and folders without git included | Hide those chips and close idle tabs. In Warp: right-click the input area while the agent runs > *Edit CLI agent toolbelt* |
 | A Claude session repeats `bash`, `python` or `cmd` | Hooks on every tool call (`PreToolUse`/`PostToolUse` with `*`) and the status line | Remove hooks whose target file no longer exists (they still start a shell each time), narrow the matchers, and make the status line one process that does not start others |
 | A sync client keeps a core busy or uses a lot of RAM | Too many synced items, or a sync that is stuck | See below |
-| A small always-on app with a high "SinceStart%" | Timers or animations that never stop | Lower the refresh rate, or pause it when hidden or idle |
+| A small always-on app with a high "SinceStart%" | Expensive polling on a timer | Time each periodic function before changing anything: the visible animation is rarely the cause. In .NET, `Process.TotalProcessorTime` and `Refresh()` over all processes cost seconds of CPU per pass; take one system snapshot instead |
 | Many Claude sessions open | Each one starts its own MCP servers and status line | Close the ones that are finished; `claude --resume` brings them back |
 
 ### Code does not belong in a synced folder
